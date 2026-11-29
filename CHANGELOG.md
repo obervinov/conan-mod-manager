@@ -3,6 +3,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](http://keepachangelog.com/) and this project adheres to [Semantic Versioning](http://semver.org/).
 
 
+## v0.10.1 - 2026-11-29
+#### 🐛 Bug Fixes
+* Taskbar showed a blank page instead of the app icon. The app now sets its own taskbar identity (AppUserModelID) before opening the window, so the taskbar takes the window's icon instead of a stale Explorer cache entry, and the window icon comes from the multi-size `.ico` on Windows.
+* **📌 Shortcut** failed with `FileNotFoundException` when the Desktop folder has a non-Latin name (e.g. `OneDrive\Рабочий стол`): WScript.Shell converts the path to the ANSI code page. Shortcuts are now written through the Shell's own Unicode COM interfaces (IShellLinkW), without PowerShell, and carry the app's AppUserModelID so they group with the window on the taskbar. Each folder is tried on its own, and a failure names the folder and the real reason. CI creates a real shortcut, including one in a Cyrillic folder, on the Windows runner.
+#### 🔧 Changes
+* No more shortcut question on the first start: the **📌 Shortcut** button does it when you want.
+
 ## v0.10.0 - 2026-11-29
 #### 🚀 Features
 * **App icon**: a bronze double-bitted axe on a dark stone badge, on the exe, the window, the taskbar and every dialog. Drawn by `tools/make_icon.py`.

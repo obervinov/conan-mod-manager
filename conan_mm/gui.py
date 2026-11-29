@@ -72,10 +72,12 @@ def work_area(win):
 def set_icon(win):
     """Window + taskbar icon; iconphoto(True) also covers every dialog opened later."""
     try:
+        if sys.platform == "win32":
+            # the .ico carries 16-256 px, so Windows picks the right size for title bar, taskbar, Alt+Tab
+            win.iconbitmap(default=str(ASSETS / "icon.ico"))
+            return
         win._icon = tk.PhotoImage(file=str(ASSETS / "icon.png"))
         win.iconphoto(True, win._icon)
-        if sys.platform == "win32":
-            win.iconbitmap(default=str(ASSETS / "icon.ico"))  # crisp 16/24/32 px in the title bar
     except tk.TclError:
         pass
 
@@ -123,8 +125,6 @@ class App(tk.Tk):
         start = self.cfg.get("game_dir") or detect_game_dir()
         if start:
             self.open_game(start)
-        if shortcut.target() and not self.cfg.get("shortcut_asked"):
-            self.after(600, self._offer_shortcut)
 
     # ---------- layout ----------
 
@@ -307,24 +307,17 @@ class App(tk.Tk):
 
     # ---------- shortcut ----------
 
-    def _offer_shortcut(self):
-        """Asked once, on the first start of the exe; the button in the top bar does it any time later."""
-        self.cfg["shortcut_asked"] = True
-        self._save_cfg()
-        if messagebox.askyesno(t("shortcut.title"), t("shortcut.ask"), parent=self):
-            self.make_shortcut()
-
     def make_shortcut(self):
         exe = shortcut.target()
         if not exe:
             return
-        try:
-            made = shortcut.create(exe)
-        except OSError as e:
-            self.log(t("shortcut.fail", e=e))
-            messagebox.showerror(t("shortcut.title"), t("shortcut.fail", e=e), parent=self)
-            return
-        self.log(t("shortcut.done", paths=", ".join(made)))
+        made, failed = shortcut.create(exe)
+        if made:
+            self.log(t("shortcut.done", paths=", ".join(made)))
+        if failed:
+            text = "\n\n".join(t("shortcut.fail", e=f"{path}\n{msg}" if path else msg) for path, msg in failed)
+            self.log(text)
+            messagebox.showerror(t("shortcut.title"), text, parent=self)
 
     def toggle_lang(self):
         """Rebuilds the whole window in the other language; the log text is kept."""
@@ -1017,7 +1010,23 @@ class ConflictsDialog(tk.Toplevel):
         self.refresh()
 
 
+APP_ID = shortcut.APP_ID  # the same id is written into the shortcuts, so they group with the window
+
+
+def set_app_id():
+    """Own taskbar identity, set before the first window: the taskbar then shows the window's icon
+    instead of looking the exe up in Explorer's icon cache (which showed a blank page)."""
+    if sys.platform != "win32":
+        return
+    try:
+        import ctypes
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(APP_ID)
+    except (OSError, AttributeError):
+        pass
+
+
 def main():
+    set_app_id()
     App().mainloop()
 
 

@@ -1,3 +1,4 @@
+import sys
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -6,27 +7,41 @@ from conan_mm import shortcut, theme
 
 
 class ShortcutTest(unittest.TestCase):
-    def test_paths_go_through_env_not_script(self):
-        exe = Path(r"C:\Games\it's mine\ConanModManager.exe")
-        argv, env = shortcut.build_command(exe)
-        self.assertEqual(argv[0], "powershell.exe")
-        self.assertNotIn(str(exe), " ".join(argv))
-        self.assertEqual(env["CMM_TARGET"], str(exe))
-        self.assertEqual(env["CMM_PLACES"], "Desktop,Programs")
-        self.assertTrue(env["CMM_NAME"].endswith(".lnk"))
-
     def test_no_target_from_source(self):
         with mock.patch.object(shortcut.sys, "frozen", False, create=True):
             self.assertIsNone(shortcut.target())
 
-    def test_create_returns_paths_and_raises_on_error(self):
-        ok = mock.Mock(returncode=0, stdout="C:\\a.lnk\r\nC:\\b.lnk\r\n", stderr="")
-        with mock.patch.object(shortcut.subprocess, "run", return_value=ok):
-            self.assertEqual(shortcut.create(Path("x.exe")), ["C:\\a.lnk", "C:\\b.lnk"])
-        bad = mock.Mock(returncode=1, stdout="", stderr="line1\nAccess denied\n")
-        with mock.patch.object(shortcut.subprocess, "run", return_value=bad):
-            with self.assertRaisesRegex(OSError, "Access denied"):
-                shortcut.create(Path("x.exe"))
+    def test_places_are_known_folders(self):
+        for place in shortcut.PLACES:
+            self.assertRegex(shortcut.FOLDERS[place], r"^\{[0-9A-F-]{36}\}$")
+
+    @unittest.skipIf(sys.platform == "win32", "non-Windows behaviour")
+    def test_create_off_windows_reports_each_place(self):
+        made, failed = shortcut.create(Path("x.exe"))
+        self.assertEqual(made, [])
+        self.assertEqual([p for p, _ in failed], list(shortcut.PLACES))
+
+    @unittest.skipUnless(sys.platform == "win32", "real Shell COM calls, Windows CI only")
+    def test_real_link_in_cyrillic_folder(self):
+        """WScript.Shell failed on a localized "OneDrive\\Рабочий стол"; the COM path must not."""
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            d = Path(tmp) / "Рабочий стол"
+            d.mkdir()
+            lnk = d / shortcut.NAME
+            shortcut.write_link(str(lnk), Path(sys.executable))
+            self.assertTrue(lnk.is_file())
+            self.assertEqual(lnk.read_bytes()[:4], b"L\x00\x00\x00")  # .lnk header size 0x4C
+
+    @unittest.skipUnless(sys.platform == "win32", "real Shell COM calls, Windows CI only")
+    def test_real_shortcut_on_desktop(self):
+        made, failed = shortcut.create(Path(sys.executable), places=("Desktop",))
+        self.assertEqual(failed, [])
+        lnk = Path(made[0])
+        try:
+            self.assertTrue(lnk.is_file(), lnk)
+        finally:
+            lnk.unlink(missing_ok=True)
 
 
 class PaletteTest(unittest.TestCase):

@@ -15,10 +15,6 @@ STRINGS = {
     "app.other_lang": ("Русский", "English"),
     "app.shortcut": ("📌 Shortcut", "📌 Ярлык"),
     "shortcut.title": ("Shortcut", "Ярлык"),
-    "shortcut.ask": ("Create shortcuts to the app on the Desktop and in the Start menu?\n\n"
-                     "Keep the exe where it is now: the shortcuts point to this file.",
-                     "Создать ярлыки приложения на рабочем столе и в меню «Пуск»?\n\n"
-                     "Не перемещайте exe после этого: ярлыки указывают на этот файл."),
     "shortcut.done": ("Shortcuts created: {paths}", "Ярлыки созданы: {paths}"),
     "shortcut.fail": ("Could not create the shortcut: {e}", "Не удалось создать ярлык: {e}"),
     "app.no_workshop": (" | no Steam Workshop", " | без Steam Workshop"),
