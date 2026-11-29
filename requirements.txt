@@ -1,1 +1,2 @@
-sv-ttk==2.6.1
+# No runtime dependencies: the app is stdlib only (tkinter).
+# Build: pyinstaller. Redrawing the icon (tools/make_icon.py): pillow.

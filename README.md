@@ -26,7 +26,7 @@ A small single-exe Windows app to keep Conan Exiles mods in order **without star
 - back up the whole mod setup into one zip
 - see conflicts between mods, Legacy/Enhanced mismatches, and get a suggested load order
 
-It works with or without the Steam client: downloads go through an anonymous `steamcmd`, so no Steam login is needed. The interface is in English and Russian (picked from the Windows language, switchable in the app), with dark and light themes.
+It works with or without the Steam client: downloads go through an anonymous `steamcmd`, so no Steam login is needed. The interface is in English and Russian (picked from the Windows language, switchable in the app), with its own dark (stone and bronze) and light (parchment) themes.
 
 > [!NOTE]
 > This is a fan-made tool. It is not affiliated with or endorsed by Funcom or Valve. Conan Exiles is a trademark of its respective owners.
@@ -94,6 +94,7 @@ On first start it finds the Steam install of Conan Exiles through the registry a
 | Auto-reset mod cache (checkbox, on by default) | Wipe the whole game mod cache whenever the set of mods changes (install, update, remove, enable/disable), so nothing stale is left; the next game start is slower |
 | Backup to zip… | Save all mod files, `modlist.txt` and `backup.json` (order, on/off, ids) into one archive |
 | ☀ Light / ☾ Dark | Switch between the dark (default) and light themes |
+| 📌 Shortcut | Create shortcuts to the exe on the Desktop and in the Start menu (also offered once on the first start). Shortcuts point to the exe where it is now, so put it in its final folder first |
 | Русский / English | Switch the interface language |
 | `Ctrl+C` / right click | Copy title, Workshop ID, link or file path of the selected mods |
 
@@ -102,7 +103,7 @@ On first start it finds the Steam install of Conan Exiles through the registry a
 
 ## <img src="https://github.com/obervinov/_templates/blob/v1.2.2/icons/github-actions.png" width="25" title="development"> Development
 ```bat
-pip install -r requirements.txt  :: optional: sv-ttk theme, falls back to plain ttk without it
+pip install pillow && python tools\make_icon.py  :: only to redraw conan_mm\assets\icon.ico / icon.png
 python main.py          :: run from source (Python 3.10+)
 python -m unittest -v   :: tests
 build.bat               :: local build into dist\ConanModManager.exe (from ConanModManager.spec)

@@ -3,6 +3,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](http://keepachangelog.com/) and this project adheres to [Semantic Versioning](http://semver.org/).
 
 
+## v0.10.0 - 2026-11-29
+#### 🚀 Features
+* **App icon**: a bronze double-bitted axe on a dark stone badge, on the exe, the window, the taskbar and every dialog. Drawn by `tools/make_icon.py`.
+* **📌 Shortcut** button: creates shortcuts on the Desktop and in the Start menu, since the single exe has no installer. Offered once on the first start of the exe.
+* **New themes**: dark stone and bronze (default) and light parchment, with a bronze accent on ▶ Play, checkboxes and focus, readable status colors, and Segoe UI instead of Tk's default font.
+#### 🐛 Bug Fixes
+* The window no longer opens too short to show the side buttons. It used a fixed 1200×620 while the side panel needs about 790 px; now it opens at the size its content needs, capped by the screen's work area. On small or scaled screens (1080p at 150%) the log shrinks and the side panel tightens first, and the window opens maximized if that is still not enough. The log now sits below the mod list, so a short window shrinks the list instead of hiding buttons.
+#### 📦 Dependencies
+* Dropped `sv-ttk`: the themes are now the app's own ttk styles, so the app has no runtime dependencies and also renders correctly on Tk 9.
+
 ## v0.9.1 - 2026-11-27
 #### 🐛 Bug Fixes
 * Dependency reading no longer gets the IP banned by Steam's CDN. v0.9.0 read Workshop pages in 8 parallel requests on every start and update check, and with a long mod list Steam answered HTTP 403 to every page for a while. Now pages are read one every 1.5 s, the first 403/429 stops the run instead of extending the ban, and the log says what happened instead of listing ids.
