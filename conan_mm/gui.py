@@ -10,21 +10,12 @@ import webbrowser
 from pathlib import Path
 from tkinter import filedialog, messagebox, simpledialog, ttk
 
-from . import __version__, analyze, deps, i18n, launch, steam
+from . import __version__, analyze, deps, i18n, launch, shortcut, steam, theme
 from .core import Game
 from .i18n import t
+from .theme import PALETTE
 
-try:
-    import sv_ttk  # Windows 11 "Sun Valley" ttk theme, light + dark
-except ImportError:  # running from source without it: plain ttk, still works
-    sv_ttk = None
-
-PALETTE = {
-    "dark": {"dim": "#9a9a9a", "off": "#6f6f6f", "warn": "#f0a54a", "bad": "#ff6b6b", "good": "#5fd38d",
-             "text_bg": "#1c1c1c", "text_fg": "#e6e6e6"},
-    "light": {"dim": "#555555", "off": "#999999", "warn": "#b35c00", "bad": "#cc0000", "good": "#008855",
-              "text_bg": "#ffffff", "text_fg": "#1c1c1c"},
-}
+ASSETS = Path(__file__).resolve().parent / "assets"  # bundled next to the package by ConanModManager.spec
 
 def detect_game_dir():
     """Steam install of Conan Exiles via registry + libraryfolders.vdf (Windows only)."""
@@ -64,6 +55,31 @@ def game_running():
     return any(line.lower().startswith('"conansandbox') for line in out.splitlines())
 
 
+def work_area(win):
+    """(x, y, w, h) of the screen minus the taskbar; Tk only knows the full screen size."""
+    if sys.platform == "win32":
+        try:
+            import ctypes
+            from ctypes import wintypes
+            r = wintypes.RECT()
+            if ctypes.windll.user32.SystemParametersInfoW(0x0030, 0, ctypes.byref(r), 0):  # SPI_GETWORKAREA
+                return r.left, r.top, r.right - r.left, r.bottom - r.top
+        except (OSError, AttributeError):
+            pass
+    return 0, 0, win.winfo_screenwidth(), win.winfo_screenheight() - 60
+
+
+def set_icon(win):
+    """Window + taskbar icon; iconphoto(True) also covers every dialog opened later."""
+    try:
+        win._icon = tk.PhotoImage(file=str(ASSETS / "icon.png"))
+        win.iconphoto(True, win._icon)
+        if sys.platform == "win32":
+            win.iconbitmap(default=str(ASSETS / "icon.ico"))  # crisp 16/24/32 px in the title bar
+    except tk.TclError:
+        pass
+
+
 def dark_titlebar(win, dark):
     """Windows 10 1809+/11: paint the native title bar to match the theme."""
     if sys.platform != "win32":
@@ -84,8 +100,8 @@ class App(tk.Tk):
     def __init__(self):
         super().__init__()
         self.title(f"Conan Exiles Mod Manager {__version__}")
-        self.geometry("1200x620")
         self.minsize(760, 420)
+        set_icon(self)
         self.data_dir = steam.default_data_dir()
         self.cfg_path = self.data_dir / "config.json"
         self.events = queue.Queue()
@@ -103,9 +119,12 @@ class App(tk.Tk):
         self._build()
         self.after(100, self._pump)
         self.apply_theme(self.theme)
+        self._fit_to_screen()
         start = self.cfg.get("game_dir") or detect_game_dir()
         if start:
             self.open_game(start)
+        if shortcut.target() and not self.cfg.get("shortcut_asked"):
+            self.after(600, self._offer_shortcut)
 
     # ---------- layout ----------
 
@@ -116,11 +135,13 @@ class App(tk.Tk):
         self.path_var = tk.StringVar(value=t("app.not_selected"))
         ttk.Label(top, textvariable=self.path_var, style="Dim.TLabel").pack(side="left", padx=6, fill="x", expand=True)
         ttk.Button(top, text=t("app.other_lang"), command=self.toggle_lang).pack(side="right", padx=(6, 0))
+        if shortcut.target():
+            ttk.Button(top, text=t("app.shortcut"), command=self.make_shortcut).pack(side="right", padx=(6, 0))
         self.theme_btn = ttk.Button(top, text=t("app.to_light"), command=self.toggle_theme)
         self.theme_btn.pack(side="right", padx=(6, 0))
         ttk.Button(top, text=t("app.pick"), command=self.pick_game).pack(side="right")
 
-        mid = ttk.Frame(self, padding=(6, 0))
+        mid = self._mid = ttk.Frame(self, padding=(6, 0))
         mid.pack(fill="both", expand=True)
         cols = ("n", "on", "title", "wid", "src", "eng", "cnf", "added", "updated", "status")
         self.tree = ttk.Treeview(mid, columns=cols, show="headings", selectmode="extended")
@@ -154,7 +175,7 @@ class App(tk.Tk):
         for seq in ("<Button-3>", "<Button-2>"):
             self.tree.bind(seq, self._popup)
 
-        side = ttk.Frame(mid, padding=(8, 0))
+        side = self._side = ttk.Frame(mid, padding=(8, 0))
         side.pack(side="left", fill="y")
         self.buttons = []
         play = ttk.Frame(side)
@@ -205,7 +226,39 @@ class App(tk.Tk):
         self.buttons.append(b)
 
         self.logbox = tk.Text(self, height=8, state="disabled", wrap="word", font=("Consolas", 9))
-        self.logbox.pack(fill="x", padx=6, pady=6)
+        # packed before the mod list, so a short window shrinks the list, not the log and the side buttons
+        self.logbox.pack(side="bottom", fill="x", padx=6, pady=6, before=mid)
+
+    def _fit_to_screen(self):
+        """Open big enough for every side button: the window's requested size, capped by the work area.
+
+        A fixed 1200x620 cut off the bottom of the side panel (it needs ~790 px), so the buttons were
+        hidden until the window was maximized by hand. If even the work area is too short, the log
+        gives up lines first and the window opens maximized.
+        """
+        self.update_idletasks()
+        wx, wy, ww, wh = work_area(self)
+        frame = 40  # title bar + borders, not part of winfo_reqheight
+        need_h = self.winfo_reqheight()
+        if need_h + frame > wh:
+            line = max(1, self.logbox.winfo_reqheight() // max(1, int(self.logbox.cget("height"))))
+            self.logbox.configure(height=max(3, 8 - (need_h + frame - wh + line - 1) // line))
+            self.update_idletasks()
+            need_h = self.winfo_reqheight()
+        if need_h + frame > wh:  # still short (e.g. 1080p at 150% scaling): tighten the side panel
+            for wdg in self._side.winfo_children():
+                info = wdg.pack_info()
+                if isinstance(wdg, ttk.Separator):
+                    wdg.pack_configure(pady=2)
+                elif info.get("pady") not in (0, "0"):
+                    wdg.pack_configure(pady=0)
+            self.update_idletasks()
+            need_h = self.winfo_reqheight()
+        w = min(max(1200, self.winfo_reqwidth()), ww - 16)
+        h = min(need_h, wh - frame)
+        self.geometry(f"{w}x{h}+{wx + (ww - w) // 2}+{wy + max(0, (wh - h - frame) // 2)}")
+        if need_h + frame > wh and sys.platform == "win32":
+            self.state("zoomed")
 
     # ---------- plumbing ----------
 
@@ -228,59 +281,50 @@ class App(tk.Tk):
 
     def apply_theme(self, name):
         self.theme = name if name in PALETTE else "dark"
-        c = PALETTE[self.theme]
-        global sv_ttk
-        style = ttk.Style(self)
-        if sv_ttk:
-            try:
-                sv_ttk.set_theme(self.theme, self)
-            except tk.TclError:  # e.g. Tk 9, which sv-ttk does not support yet
-                sv_ttk = None
-        if not sv_ttk:
-            self._fallback_theme(style, self.theme)
-        style.configure("Dim.TLabel", foreground=c["dim"])
-        style.configure("Treeview", rowheight=26 if sv_ttk else 20)
+        c = theme.apply(self, self.theme)
         for w in self._themed_windows():
             dark_titlebar(w, self.theme == "dark")
         for box in self._themed_texts():
             box.configure(background=c["text_bg"], foreground=c["text_fg"], insertbackground=c["text_fg"],
-                        relief="flat", highlightthickness=0)
+                          selectbackground=c["sel"], selectforeground=c["sel_fg"],
+                          relief="flat", highlightthickness=1, highlightbackground=c["line"],
+                          highlightcolor=c["line"], padx=6, pady=4)
         for tree in self._themed_trees():
             tree.tag_configure("off", foreground=c["off"])
             tree.tag_configure("warn", foreground=c["warn"])
             tree.tag_configure("bad", foreground=c["bad"])
             tree.tag_configure("moved", foreground=c["good"])
+        if hasattr(self, "menu"):
+            self.menu.configure(background=c["field"], foreground=c["fg"], activebackground=c["sel"],
+                                activeforeground=c["sel_fg"])
         if hasattr(self, "theme_btn"):
             self.theme_btn.configure(text=t("app.to_light") if self.theme == "dark" else t("app.to_dark"))
-
-    def _fallback_theme(self, style, name):
-        """Hand-made dark/light palette on top of the stock 'clam' theme."""
-        style.theme_use("clam")
-        if name == "dark":
-            bg, fg, field, sel, line = "#202020", "#e6e6e6", "#1a1a1a", "#2f5f8f", "#3a3a3a"
-        else:
-            bg, fg, field, sel, line = "#f3f3f3", "#1c1c1c", "#ffffff", "#cce4f7", "#d0d0d0"
-        style.configure(".", background=bg, foreground=fg, fieldbackground=field, bordercolor=line,
-                        lightcolor=bg, darkcolor=bg, troughcolor=field, focuscolor=sel)
-        style.configure("TButton", background=line if name == "dark" else "#e5e5e5", padding=(8, 3))
-        style.map("TButton", background=[("active", sel), ("disabled", bg)], foreground=[("disabled", "#777")])
-        style.configure("Treeview", background=field, fieldbackground=field, foreground=fg)
-        style.map("Treeview", background=[("selected", sel)], foreground=[("selected", fg)])
-        style.configure("Treeview.Heading", background=line if name == "dark" else "#e5e5e5", foreground=fg)
-        style.map("Treeview.Heading", background=[("active", sel)])
-        style.configure("TLabelframe.Label", background=bg, foreground=fg)
-        self.configure(background=bg)
-        for w in self.winfo_children():
-            if isinstance(w, tk.Toplevel):
-                w.configure(background=bg)
-        self.option_add("*Menu.background", field)
-        self.option_add("*Menu.foreground", fg)
-        self.menu.configure(background=field, foreground=fg, activebackground=sel, activeforeground=fg)
 
     def toggle_theme(self):
         self.apply_theme("light" if self.theme == "dark" else "dark")
         self.cfg["theme"] = self.theme
         self._save_cfg()
+
+    # ---------- shortcut ----------
+
+    def _offer_shortcut(self):
+        """Asked once, on the first start of the exe; the button in the top bar does it any time later."""
+        self.cfg["shortcut_asked"] = True
+        self._save_cfg()
+        if messagebox.askyesno(t("shortcut.title"), t("shortcut.ask"), parent=self):
+            self.make_shortcut()
+
+    def make_shortcut(self):
+        exe = shortcut.target()
+        if not exe:
+            return
+        try:
+            made = shortcut.create(exe)
+        except OSError as e:
+            self.log(t("shortcut.fail", e=e))
+            messagebox.showerror(t("shortcut.title"), t("shortcut.fail", e=e), parent=self)
+            return
+        self.log(t("shortcut.done", paths=", ".join(made)))
 
     def toggle_lang(self):
         """Rebuilds the whole window in the other language; the log text is kept."""
