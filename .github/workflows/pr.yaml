@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   pr:
-    uses: obervinov/_templates/.github/workflows/pr.yaml@v4.4.0
+    uses: obervinov/_templates/.github/workflows/pr.yaml@v4.4.1
 
   tests:
     runs-on: windows-latest
