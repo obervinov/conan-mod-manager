@@ -15,7 +15,7 @@ permissions:
 jobs:
   create-release:
     if: github.event.pull_request.merged == true
-    uses: obervinov/_templates/.github/workflows/release.yaml@v4.4.0
+    uses: obervinov/_templates/.github/workflows/release.yaml@v4.4.1
 
   attach-exe:
     needs: [create-release]
