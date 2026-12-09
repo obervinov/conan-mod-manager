@@ -28,4 +28,4 @@ jobs:
 
   build-exe:
     needs: [tests]
-    uses: obervinov/_templates/.github/workflows/python-windows-exe.yaml@v4.4.0
+    uses: obervinov/_templates/.github/workflows/python-windows-exe.yaml@v4.4.1
